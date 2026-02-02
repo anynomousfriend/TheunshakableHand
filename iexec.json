@@ -1,0 +1,69 @@
+{
+  "description": "The Unshakable Hand: A Confidential AI Agent leveraging Intel SGX TEEs to process private keys in a secure enclave, ensuring trustless execution and identity verification through EIP-8004.",
+  "license": "MIT",
+  "author": "The Unshakable Hand Team",
+  "social": {
+    "website": "https://unshakablehand.ai",
+    "github": "https://github.com/iexec/unshakable-hand"
+  },
+  "logo": "logo.png",
+  "buyConf": {},
+  "app": {
+    "owner": "0xD42c6b567B35325eF292858a70B590450b3304D6",
+    "name": "unshakable-hand-agent",
+    "type": "DOCKER",
+    "multiaddr": "docker.io/subhankar01/unshakable-hand:v1.4.0",
+    "checksum": "0x0000000000000000000000000000000000000000000000000000000000000000"
+  },
+  "order": {
+    "apporder": {
+      "app": "0x504cCeEBA6D536E4cde4c117aC3b6CF9bB5cc5Df",
+      "appprice": "0",
+      "volume": "1000000",
+      "tag": [],
+      "datasetrestrict": "0x0000000000000000000000000000000000000000",
+      "workerpoolrestrict": "0x0000000000000000000000000000000000000000",
+      "requesterrestrict": "0x0000000000000000000000000000000000000000"
+    },
+    "datasetorder": {
+      "dataset": "0x0000000000000000000000000000000000000000",
+      "datasetprice": "0",
+      "volume": "1000000",
+      "tag": [],
+      "apprestrict": "0x0000000000000000000000000000000000000000",
+      "workerpoolrestrict": "0x0000000000000000000000000000000000000000",
+      "requesterrestrict": "0x0000000000000000000000000000000000000000"
+    },
+    "workerpoolorder": {
+      "workerpool": "0x0000000000000000000000000000000000000000",
+      "workerpoolprice": "0",
+      "volume": "1",
+      "category": "0",
+      "trust": "0",
+      "tag": [],
+      "apprestrict": "0x0000000000000000000000000000000000000000",
+      "datasetrestrict": "0x0000000000000000000000000000000000000000",
+      "requesterrestrict": "0x0000000000000000000000000000000000000000"
+    },
+    "requestorder": {
+      "app": "0x0000000000000000000000000000000000000000",
+      "appmaxprice": "0",
+      "dataset": "0x0000000000000000000000000000000000000000",
+      "datasetmaxprice": "0",
+      "workerpool": "0x0000000000000000000000000000000000000000",
+      "workerpoolmaxprice": "0",
+      "volume": "1",
+      "category": "0",
+      "trust": "0",
+      "tag": [],
+      "beneficiary": "0xD42c6b567B35325eF292858a70B590450b3304D6",
+      "callback": "0x0000000000000000000000000000000000000000",
+      "params": {
+        "iexec_args": "",
+        "iexec_input_files": [],
+        "iexec_result_encryption": false
+      },
+      "requester": "0xD42c6b567B35325eF292858a70B590450b3304D6"
+    }
+  }
+}

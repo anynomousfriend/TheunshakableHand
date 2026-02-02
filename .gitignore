@@ -1,0 +1,13 @@
+# iapp config file may contain secrets
+iapp.config.json
+
+# iapp test directories
+input
+output
+
+# python virtual env
+.venv
+
+# Local agent skillbooks (do not commit)
+skills.md
+SKILLS.md

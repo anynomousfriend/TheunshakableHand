@@ -1,0 +1,28 @@
+CONFIDENTIAL DEFI TRANSACTION SIGNED.
+----------------------------------------
+EIP-8004 IDENTITY: did:iexec:tee-agent-v1
+TEE ATTESTATION:   SCONE::SGX::QUOTE::VALID::7f8a9d...
+----------------------------------------
+DEFI INTENT (HIDDEN FROM MEMPOOL):
+{
+  "strategy": "PRIVATE_MARKET_MAKING_V3",
+  "trigger": "PRICE_ORACLE_UPDATE",
+  "action": "REBALANCE_PORTFOLIO",
+  "swap": "USDC -> WETH",
+  "confidentiality": "MAXIMUM (INTENT_GENERATED_IN_TEE)"
+}
+----------------------------------------
+SIGNED USER_OPERATION (ERC-4337):
+{
+  "sender": "0x1111111111111111111111111111111111111111",
+  "nonce": "0x01",
+  "initCode": "0x",
+  "callData": "0x47e7ef24000000000000000000000000a0b86991c6218b36c1d19d4a2e9eb0ce3606eb48000000000000000000000000c02aaa39b223fe8d0a0e5c4f27ead9083c756cc2000000000000000000000000000000000000000000000000000000e8d4a51000",
+  "callGasLimit": "0x10000",
+  "verificationGasLimit": "0x10000",
+  "preVerificationGas": "0x1000",
+  "maxFeePerGas": "0x100000",
+  "maxPriorityFeePerGas": "0x10000",
+  "paymasterAndData": "0x",
+  "signature": "be4fba43447ff747a2c5f4ac6e096cb6cc289daa4aae1bdde286b5eab8d18061312e5dcaaa6090d2def9bedfd6843d764eb14c2c81a7c9c084325ec1ff41d6101c"
+}

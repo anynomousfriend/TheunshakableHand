@@ -1,0 +1,7 @@
+{
+  "network": "arbitrum-sepolia",
+  "identityRegistry": "0x5c598D482CCb1EBdA731a5aa7301d523A111b08A",
+  "validatorRegistry": "0x571fE269BF0E8f47f0A6B77D8d70eBe2056F5c36",
+  "agentAddress": "0xD42c6b567B35325eF292858a70B590450b3304D6",
+  "validatorAddress": "0x0000000000000000000000000000000000000001"
+}
