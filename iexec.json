@@ -12,7 +12,7 @@
     "owner": "0xD42c6b567B35325eF292858a70B590450b3304D6",
     "name": "unshakable-hand-agent",
     "type": "DOCKER",
-    "multiaddr": "docker.io/subhankar01/unshakable-hand:v1.4.0",
+    "multiaddr": "docker.io/subhank/unshakable-hand:tee-v1.5.0",
     "checksum": "0x0000000000000000000000000000000000000000000000000000000000000000"
   },
   "order": {
