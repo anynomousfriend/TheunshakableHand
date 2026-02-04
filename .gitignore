@@ -11,3 +11,15 @@ output
 # Local agent skillbooks (do not commit)
 skills.md
 SKILLS.md
+
+# Sensitive credential files
+.env
+.env.local
+.env.*.local
+
+# Enclave signing keys (TEE)
+*.pem
+enclave-key.pem
+
+# Docker credentials
+.docker/config.json
