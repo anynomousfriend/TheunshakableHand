@@ -58,6 +58,36 @@ export default function Home() {
 
   const taskSubRef = useRef<{ unsubscribe: () => void } | null>(null);
 
+  // UserOperation state for real callData
+  const [userOpConfig, setUserOpConfig] = useState({
+    sender: '',          // Smart Account address
+    nonce: '0x01',
+    callData: '',        // The DeFi intent calldata
+    callGasLimit: '0x50000',
+    verificationGasLimit: '0x50000',
+    preVerificationGas: '0x5000',
+    maxFeePerGas: '0x1000000',
+    maxPriorityFeePerGas: '0x100000',
+  });
+
+  // Encode UserOperation as base64 for TEE args
+  const encodeUserOpBase64 = () => {
+    if (!userOpConfig.sender || !userOpConfig.callData) {
+      return ''; // Empty = TEE will use mock data
+    }
+    const userOp = {
+      sender: userOpConfig.sender,
+      nonce: userOpConfig.nonce,
+      callData: userOpConfig.callData,
+      callGasLimit: userOpConfig.callGasLimit,
+      verificationGasLimit: userOpConfig.verificationGasLimit,
+      preVerificationGas: userOpConfig.preVerificationGas,
+      maxFeePerGas: userOpConfig.maxFeePerGas,
+      maxPriorityFeePerGas: userOpConfig.maxPriorityFeePerGas,
+    };
+    return btoa(JSON.stringify(userOp));
+  };
+
   const isLoading = phase !== 'IDLE' && phase !== 'COMPLETED' && phase !== 'FAILED';
 
   const addActivity = (message: string, level: ActivityLevel = 'info') => {
@@ -233,7 +263,14 @@ export default function Home() {
         protectedData: protectedDataAddress,
         nonce,
       });
-      const iexecArgs = [requester, operatorSignature, protectedDataAddress, nonce].join(' ');
+      // Encode UserOperation as base64 (5th argument)
+      const userOpBase64 = encodeUserOpBase64();
+      const iexecArgs = [requester, operatorSignature, protectedDataAddress, nonce, userOpBase64].filter(Boolean).join(' ');
+      if (userOpBase64) {
+        addActivity('Real UserOperation attached (base64 encoded).', 'ok');
+      } else {
+        addActivity('No UserOp config - TEE will use mock data.', 'info');
+      }
 
       // IMPORTANT: on low-liquidity networks, some workerpools have 0 active TEE workers.
       // We'll try multiple workerpools automatically until we observe at least 1 contributor on-chain.
@@ -826,9 +863,63 @@ PROTECTION: HARDWARE_ENFORCED_TEE`);
                   <>
                     <div className="text-5xl font-black text-[var(--color-primary-red)] mb-4">02</div>
                     <h3 className="text-xl font-bold uppercase mb-2">Confidential Swap</h3>
-                    <p className="text-sm text-[var(--color-subtle)] mb-6 min-h-[40px]">
-                      Trigger TEE-Guard to generate & sign private DeFi intent.
+                    <p className="text-sm text-[var(--color-subtle)] mb-4">
+                      Trigger TEE-Guard to generate &amp; sign private DeFi intent.
                     </p>
+
+                    {/* UserOperation Config Panel */}
+                    <details className="mb-4 border-2 border-black bg-[#F4F4F0]">
+                      <summary className="px-4 py-2 font-bold text-xs uppercase cursor-pointer bg-gray-100 hover:bg-gray-200 select-none">
+                        ⚙️ UserOperation Config {userOpConfig.sender && userOpConfig.callData ? '(LIVE)' : '(MOCK)'}
+                      </summary>
+                      <div className="p-4 space-y-3">
+                        <div>
+                          <label className="block text-[10px] font-bold uppercase mb-1">Smart Account (Sender)</label>
+                          <input
+                            type="text"
+                            placeholder="0x... (leave empty for mock)"
+                            value={userOpConfig.sender}
+                            onChange={(e) => setUserOpConfig(prev => ({ ...prev, sender: e.target.value }))}
+                            className="w-full p-2 border-2 border-black font-mono text-xs"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-[10px] font-bold uppercase mb-1">CallData (Hex)</label>
+                          <textarea
+                            placeholder="0x... DeFi intent calldata (leave empty for mock)"
+                            value={userOpConfig.callData}
+                            onChange={(e) => setUserOpConfig(prev => ({ ...prev, callData: e.target.value }))}
+                            className="w-full p-2 border-2 border-black font-mono text-xs h-16 resize-none"
+                          />
+                        </div>
+                        <div className="grid grid-cols-2 gap-2">
+                          <div>
+                            <label className="block text-[10px] font-bold uppercase mb-1">Nonce</label>
+                            <input
+                              type="text"
+                              value={userOpConfig.nonce}
+                              onChange={(e) => setUserOpConfig(prev => ({ ...prev, nonce: e.target.value }))}
+                              className="w-full p-2 border-2 border-black font-mono text-xs"
+                            />
+                          </div>
+                          <div>
+                            <label className="block text-[10px] font-bold uppercase mb-1">Call Gas</label>
+                            <input
+                              type="text"
+                              value={userOpConfig.callGasLimit}
+                              onChange={(e) => setUserOpConfig(prev => ({ ...prev, callGasLimit: e.target.value }))}
+                              className="w-full p-2 border-2 border-black font-mono text-xs"
+                            />
+                          </div>
+                        </div>
+                        <div className="text-[10px] text-[var(--color-subtle)] italic">
+                          {userOpConfig.sender && userOpConfig.callData
+                            ? '✓ Real UserOperation will be signed in TEE'
+                            : 'ℹ️ Empty fields = TEE uses mock data for demo'}
+                        </div>
+                      </div>
+                    </details>
+
                     <button
                       onClick={handleTrigger}
                       disabled={isLoading}
