@@ -1,3 +1,9 @@
+"""
+DEPRECATED: This file is deprecated and should not be used.
+Use src/app.py instead, which requires real UserOperation input and no mock data.
+
+This file remains for reference only.
+"""
 import json
 import os
 import sys
@@ -97,15 +103,13 @@ def run():
         try:
             secrets = protected_data.getValue('private_key', 'string')
             if not secrets:
-                # Fallback for demonstration if no secret is injected
-                print("Warning: No secret found, using dummy key for structure verification")
-                secrets = "0x0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef" 
+                raise ValueError("No private key found in protected data. Real data required.")
         except Exception as e:
             print(f"Secret Retrieval Failed: {str(e)}")
             sys.exit(1)
 
         # Get arguments: [operator_address, signature, protected_data_address, nonce]
-        # In mock/test flow, we might not have all args, so we handle gracefully
+        # All arguments are REQUIRED - no mock/test flow
         args = sys.argv[1:]
         if len(args) >= 4:
             operator_address = args[0]

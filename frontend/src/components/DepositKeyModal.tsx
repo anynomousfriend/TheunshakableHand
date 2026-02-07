@@ -39,7 +39,9 @@ export const DepositKeyModal: React.FC<DepositKeyModalProps> = ({ isOpen, onClos
             console.log("Current Provider Chain ID:", net.chainId);
 
             // Revert to raw provider as SDK v2 beta likely demands EIP-1193
-            const dataProtectorCore = new IExecDataProtectorCore(ethProvider);
+            const dataProtectorCore = new IExecDataProtectorCore(ethProvider, {
+                allowExperimentalNetworks: true,
+            });
             
             console.log("Calling protectData...");
             const { address } = await dataProtectorCore.protectData({
@@ -50,12 +52,19 @@ export const DepositKeyModal: React.FC<DepositKeyModalProps> = ({ isOpen, onClos
             console.log("Protected Data Address:", address);
             onSuccess(address);
             onClose();
-        } catch (error: unknown) {
-            console.error("Protection failed raw:", error);
+        } catch (error: any) {
+            console.error("Protection failed detailed:", error);
+            console.dir(error); // Show full error object in console
             
             let message = "Encryption failed";
             if (error instanceof Error) {
                 message = error.message;
+            }
+            
+            // Extract nested error from SDK WorkflowError
+            if (error.cause) {
+                console.error("Underlying cause:", error.cause);
+                message += ` (Cause: ${error.cause.message || JSON.stringify(error.cause)})`;
             }
             
             // Special handling for common iExec errors

@@ -1,0 +1,18 @@
+# Environment files
+.env
+.env.local
+
+# Node modules
+node_modules/
+
+# Python cache
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.Python
+*.egg-info/
+
+# Test outputs
+test-results/
+*.log

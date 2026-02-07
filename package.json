@@ -2,14 +2,18 @@
   "name": "iexec",
   "version": "1.0.0",
   "description": "This project is an iExec Decentralized Confidential Computing serverless application leveraging Trusted Execution Environment (TEE).",
+  "type": "module",
   "main": "index.js",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "test": "echo \"Error: no test specified\" && exit 1",
+    "upload-secret": "node scripts/upload-secret.js"
   },
   "keywords": [],
   "author": "",
   "license": "ISC",
   "dependencies": {
+    "@iexec/dataprotector": "^1.0.0",
+    "iexec": "^8.0.0",
     "dotenv": "^17.2.3",
     "ethers": "^5.7.2",
     "solc": "^0.8.19"

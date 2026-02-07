@@ -5,17 +5,38 @@ iapp.config.json
 input
 output
 
-# python virtual env
+# Python virtual environments
 .venv
+venv/
+env/
+ENV/
+venv_*/
+test_venv/
+test_venv_live/
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+
+# Node.js dependencies
+node_modules/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+.pnpm-debug.log*
 
 # Local agent skillbooks (do not commit)
 skills.md
 SKILLS.md
+claude.md
+.rovodev/
 
 # Sensitive credential files
 .env
 .env.local
 .env.*.local
+*.key
+private_key.txt
 
 # Enclave signing keys (TEE)
 *.pem
@@ -23,3 +44,48 @@ enclave-key.pem
 
 # Docker credentials
 .docker/config.json
+
+# Build outputs
+dist/
+build/
+*.egg-info/
+.next/
+out/
+
+# IDE / Editor
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+.DS_Store
+
+# Logs
+*.log
+logs/
+
+# Test outputs and cache
+.pytest_cache/
+.coverage
+htmlcov/
+*.cover
+.cache/
+
+# Temporary files
+*.tmp
+tmp_*
+temp_*
+task_result/
+task_result_final/
+
+# Deployment artifacts
+deployed.json
+orders.json
+chain.json
+
+# Frontend specific
+frontend/.next/
+frontend/out/
+frontend/node_modules/
+frontend/.env.local
+frontend/.env.*.local

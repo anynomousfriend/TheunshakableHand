@@ -13,19 +13,9 @@ def getValue(key, type_):
     # Path to the dataset file
     dataset_path = os.path.join(iexec_in, dataset_filename)
 
-    # If running locally/mocked
+    # No mock fallbacks - real protected data required
     if not os.path.exists(dataset_path):
-        # Fallback for local testing if a mock file exists
-        mock_path = os.path.join(os.getcwd(), 'mock', 'protectedData', 'default')
-        if os.path.exists(mock_path):
-             # For this specific project structure, let's assume the mock is just the json content
-            try:
-                with open(mock_path, 'r') as f:
-                     data = json.load(f)
-                     return data.get(key)
-            except:
-                pass
-        return None
+        raise FileNotFoundError(f"Protected data not found at {dataset_path}. Deploy with real iExec protected dataset.")
 
     try:
         # The dataset from dataprotector is usually a zip file containing the actual data

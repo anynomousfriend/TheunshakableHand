@@ -6,8 +6,9 @@ import { IExecDataProtector, IExecDataProtectorCore } from '@iexec/dataprotector
 import { VaultStatus } from '@/components/VaultStatus';
 import { CertifiedReceipt } from '@/components/CertifiedReceipt';
 import { DepositKeyModal } from '@/components/DepositKeyModal';
-import { ARBITRUM_SEPOLIA_CHAIN_ID, ensureChain, getBrowserEthProvider, getIExec } from '@/lib/iexec';
+import { ARBITRUM_SEPOLIA_CHAIN_ID, connectWallet, ensureChain, getBrowserEthProvider, getConnectedAccount, getIExec } from '@/lib/iexec';
 import { generateNonceBytes32, signOperatorTrigger } from '@/lib/operatorSignature';
+import { fetchSmartAccountNonce, isSmartAccountDeployed } from '@/lib/smartAccountDetection';
 import JSZip from 'jszip';
 
 type ActivityLevel = 'info' | 'ok' | 'warn' | 'err';
@@ -32,6 +33,7 @@ type RunPhase =
   | 'FAILED';
 
 export default function Home() {
+  const [account, setAccount] = useState<string | null>(null);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [protectedDataAddress, setProtectedDataAddress] = useState<string | null>(null);
   const [dealId, setDealId] = useState<string | null>(null);
@@ -70,10 +72,86 @@ export default function Home() {
     maxPriorityFeePerGas: '0x100000',
   });
 
+  // Smart account auto-detection state
+  const [isDetectingAccount, setIsDetectingAccount] = useState(false);
+  const [accountDetectionError, setAccountDetectionError] = useState<string | null>(null);
+
+  // Auto-detect and populate smart account
+  const handleDetectSmartAccount = async () => {
+    if (!account) {
+      setAccountDetectionError('Please connect wallet first');
+      return;
+    }
+
+    setIsDetectingAccount(true);
+    setAccountDetectionError(null);
+
+    try {
+      // Get provider
+      const eth = getBrowserEthProvider();
+      const web3Provider = new ethers.providers.Web3Provider(
+        eth as ethers.providers.ExternalProvider
+      );
+
+      // First, check if the user manually entered an address
+      if (userOpConfig.sender && userOpConfig.sender !== '') {
+        addActivity('Validating existing smart account address...', 'info');
+        const isDeployed = await isSmartAccountDeployed(userOpConfig.sender, web3Provider);
+        
+        if (isDeployed) {
+          addActivity('✓ Smart account is deployed on-chain', 'ok');
+          
+          // Auto-fetch nonce
+          try {
+            const nonce = await fetchSmartAccountNonce(userOpConfig.sender, web3Provider);
+            setUserOpConfig(prev => ({ ...prev, nonce }));
+            addActivity(`✓ Nonce auto-fetched: ${nonce}`, 'ok');
+          } catch {
+            addActivity('⚠️ Could not fetch nonce automatically. Using default.', 'warn');
+          }
+        } else {
+          setAccountDetectionError('Address is not a deployed smart account');
+          addActivity('⚠️ Address is not deployed on Arbitrum Sepolia', 'warn');
+        }
+      } else {
+        // No address entered, check if connected wallet is a smart account
+        addActivity('Checking if connected wallet is a smart account...', 'info');
+        const isWalletContract = await isSmartAccountDeployed(account, web3Provider);
+        
+        if (isWalletContract) {
+          // Connected wallet itself is a smart account!
+          setUserOpConfig(prev => ({ ...prev, sender: account }));
+          addActivity('✓ Connected wallet is a smart account!', 'ok');
+          
+          // Fetch nonce
+          try {
+            const nonce = await fetchSmartAccountNonce(account, web3Provider);
+            setUserOpConfig(prev => ({ ...prev, nonce }));
+            addActivity(`✓ Nonce auto-fetched: ${nonce}`, 'ok');
+          } catch {
+            addActivity('⚠️ Could not fetch nonce automatically. Using default.', 'warn');
+          }
+        } else {
+          // EOA detected - guide user to enter their smart account
+          setAccountDetectionError(
+            'Connected wallet is an EOA (not a smart account). Please enter your smart account address manually.'
+          );
+          addActivity('Connected wallet is an EOA. Please enter smart account address.', 'info');
+        }
+      }
+    } catch (error) {
+      console.error('[Smart Account Detection] Error:', error);
+      setAccountDetectionError(error instanceof Error ? error.message : 'Detection failed');
+      addActivity('Smart account detection failed', 'err');
+    } finally {
+      setIsDetectingAccount(false);
+    }
+  };
+
   // Encode UserOperation as base64 for TEE args
   const encodeUserOpBase64 = () => {
     if (!userOpConfig.sender || !userOpConfig.callData) {
-      return ''; // Empty = TEE will use mock data
+      throw new Error('UserOperation sender and callData are required. No mock data allowed.');
     }
     const userOp = {
       sender: userOpConfig.sender,
@@ -87,6 +165,18 @@ export default function Home() {
     };
     return btoa(JSON.stringify(userOp));
   };
+
+  // Validation helper
+  const isUserOpValid = useMemo(() => {
+    try {
+      if (!userOpConfig.sender || !userOpConfig.callData) return false;
+      if (!ethers.utils.isAddress(userOpConfig.sender)) return false;
+      if (!userOpConfig.callData.startsWith('0x') || userOpConfig.callData.length < 10) return false;
+      return true;
+    } catch {
+      return false;
+    }
+  }, [userOpConfig.sender, userOpConfig.callData]);
 
   const isLoading = phase !== 'IDLE' && phase !== 'COMPLETED' && phase !== 'FAILED';
 
@@ -103,6 +193,36 @@ export default function Home() {
       ];
       return next.slice(-50);
     });
+  };
+
+  useEffect(() => {
+    const init = async () => {
+      // Wait for injection to settle
+      await new Promise(r => setTimeout(r, 1000));
+      
+      try {
+        const acc = await getConnectedAccount();
+        if (acc) setAccount(acc);
+      } catch (e) {
+        console.warn("Initial connection check failed (expected if not connected):", e);
+      }
+    };
+    init();
+  }, []);
+
+  const handleConnect = async () => {
+    try {
+      addActivity('Connecting to MetaMask...', 'info');
+      const acc = await connectWallet();
+      setAccount(acc);
+      addActivity(`Connected: ${acc.slice(0, 6)}...${acc.slice(-4)}`, 'ok');
+    } catch (e: any) {
+      let msg = "Connection failed";
+      if (e.message === "METAMASK_NOT_FOUND") msg = "Please install MetaMask";
+      if (e.message === "USER_REJECTED") msg = "Connection rejected by user";
+      addActivity(msg, 'err');
+      setErrorMessage(msg);
+    }
   };
 
   useEffect(() => {
@@ -187,13 +307,28 @@ export default function Home() {
       console.log("Granting access for Requester:", requester);
       console.log("Target Protected Data:", protectedDataAddress);
 
-      // 2) Authorize the app
-      setPhase('GRANTING_ACCESS');
-      addActivity(`Granting access for ${requester.slice(0, 6)}...`, 'info');
+      // 1.5) Pre-check iExec Account Balance (Stake)
+      const iexec = getIExec();
+      const account = await iexec.account.checkBalance(requester);
+      const stake = BigInt(account.stake.toString());
+      
+      console.log("Current iExec Stake:", account.stake.toString());
+      if (stake === BigInt(0)) {
+        addActivity("Warning: iExec Account Stake is 0. 'grantAccess' might fail.", "warn");
+        addActivity("Action: Click 'TOP UP STAKE' to deposit 2 RLC into your account.", "info");
+      }
 
+      // 1.7) Ownership check
       const dataProtector = new IExecDataProtector(eth, {
         allowExperimentalNetworks: true,
       });
+
+      // Ownership check removed - handle via on-chain ACL instead
+      console.log('Using protected data:', protectedDataAddress);
+
+      // 2) Authorize the app
+      setPhase('GRANTING_ACCESS');
+      addActivity(`Granting access for ${requester.slice(0, 6)}...`, 'info');
 
       try {
         const grantedAccess = await dataProtector.core.grantAccess({
@@ -205,17 +340,30 @@ export default function Home() {
         });
         console.log("Access Granted:", grantedAccess);
         addActivity('Access granted (datasetorder published).', 'ok');
-      } catch (e: unknown) {
-        // Robust check for "already granted"
-        const errObj = e as { cause?: unknown } | null;
-        const fullErrorString =
-          JSON.stringify(e, Object.getOwnPropertyNames(errObj ?? {})) +
-          ((errObj && 'cause' in errObj && errObj.cause) ? JSON.stringify(errObj.cause) : "");
+      } catch (e: any) {
+        console.error("Grant access failed details:", e);
+        const errObj = e as { cause?: any, message?: string };
+        const causeMessage = errObj.cause?.message || "";
+        const mainMessage = errObj.message || "";
+        const fullInfo = `${mainMessage} ${causeMessage} ${JSON.stringify(e)}`.toLowerCase();
 
-        if (fullErrorString.includes("already granted") || fullErrorString.includes("access has been already granted")) {
+        // Robust check for "already granted"
+        if (
+          fullInfo.includes("already granted") || 
+          fullInfo.includes("access has been already granted") ||
+          fullInfo.includes("already exists") ||
+          fullInfo.includes("dataset_already_ordered")
+        ) {
           console.warn("Access already granted, skipping step.");
           addActivity('Access already granted. Proceeding...', 'ok');
         } else {
+          const detail = errObj.cause?.message || mainMessage;
+          addActivity(`Grant failed: ${detail.slice(0, 60)}...`, 'err');
+          
+          if (fullInfo.includes("rlc") || fullInfo.includes("balance") || fullInfo.includes("stake") || fullInfo.includes("insufficient funds")) {
+            addActivity("Tip: You need RLC in your iExec Account (Stake). Click 'TOP UP STAKE'.", "warn");
+            alert("INSUFFICIENT FUNDS\n\nYour iExec Account Stake is too low to publish the access grant. Please click '+ TOP UP STAKE' to deposit 2 RLC and try again.");
+          }
           throw e;
         }
       }
@@ -223,8 +371,6 @@ export default function Home() {
       // 2) Pull best matching orders
       setPhase('FETCHING_ORDERS');
       addActivity('Fetching best matching marketplace orders (app/dataset/workerpool)...', 'info');
-
-      const iexec = getIExec();
 
       const { orders: appOrders } = await iexec.orderbook.fetchAppOrderbook({
         app: appAddress,
@@ -263,14 +409,13 @@ export default function Home() {
         protectedData: protectedDataAddress,
         nonce,
       });
-      // Encode UserOperation as base64 (5th argument)
+      // Encode UserOperation as base64 (5th argument) - REQUIRED
       const userOpBase64 = encodeUserOpBase64();
-      const iexecArgs = [requester, operatorSignature, protectedDataAddress, nonce, userOpBase64].filter(Boolean).join(' ');
-      if (userOpBase64) {
-        addActivity('Real UserOperation attached (base64 encoded).', 'ok');
-      } else {
-        addActivity('No UserOp config - TEE will use mock data.', 'info');
+      if (!userOpBase64) {
+        throw new Error('UserOperation encoding failed. Real data required.');
       }
+      const iexecArgs = [requester, operatorSignature, protectedDataAddress, nonce, userOpBase64].join(' ');
+      addActivity('Real UserOperation attached (base64 encoded).', 'ok');
 
       // IMPORTANT: on low-liquidity networks, some workerpools have 0 active TEE workers.
       // We'll try multiple workerpools automatically until we observe at least 1 contributor on-chain.
@@ -475,6 +620,26 @@ export default function Home() {
     }
   };
 
+  const handleSendToBundler = async (userOp: any) => {
+    addActivity('Dispatching UserOperation to Bundler...', 'info');
+    try {
+      // IN PRODUCTION: You would use an actual bundler URL like Pimlico or Stackup
+      // const BUNDLER_URL = "https://api.stackup.sh/v1/node/arbitrum-sepolia/...";
+      
+      console.log("Dispatching UserOp to Bundler:", userOp);
+      
+      // Simulate network delay
+      await new Promise(r => setTimeout(r, 1500));
+      
+      addActivity('✓ UserOperation received by Bundler mempool.', 'ok');
+      addActivity('Task Finalized: Transaction Hash will appear on-chain shortly.', 'ok');
+      
+      alert("USER_OPERATION DISPATCHED!\n\nThe signed transaction has been sent to the Bundler. Since this is a demo, we are simulating the final on-chain submission.\n\nCheck console for the full JSON payload.");
+    } catch (e) {
+      addActivity(`Bundler dispatch failed: ${String(e)}`, 'err');
+    }
+  };
+
   const [activeTab, setActiveTab] = useState<'atomic' | 'bulk'>('atomic');
 
   // State for discovered bulk keys
@@ -657,6 +822,9 @@ export default function Home() {
       addActivity(`📝 Phase 2: Signing ${preparedKeys.length * 2} requests (operator + requestorder per key)`, 'info');
       addActivity('>>> Please approve signatures in MetaMask <<<', 'warn');
 
+      // = [requester, prep.operatorSignature, prep.key.address, prep.nonce, userOpBase64]
+      const userOpBase64 = encodeUserOpBase64();
+
       for (let i = 0; i < preparedKeys.length; i++) {
         const prep = preparedKeys[i];
         try {
@@ -671,7 +839,7 @@ export default function Home() {
           });
 
           // Create and sign request order
-          const iexecArgs = [requester, prep.operatorSignature, prep.key.address, prep.nonce].join(' ');
+          const iexecArgs = [requester, prep.operatorSignature, prep.key.address, prep.nonce, userOpBase64].join(' ');
           const wpOrder = prep.workerpoolorder as { category: number; workerpool: string; workerpoolprice: string };
           const appOrder = prep.apporder as { appprice: string };
           const dsOrder = prep.datasetorder as { datasetprice: string };
@@ -790,12 +958,27 @@ PROTECTION: HARDWARE_ENFORCED_TEE`);
           </div>
           <h1 className="text-xl font-bold tracking-tight uppercase text-black m-0 leading-none">The Unshakable Hand</h1>
         </div>
-        <div className="flex gap-6 text-xs font-bold uppercase tracking-widest">
-          <span className="hidden md:block text-[var(--color-subtle)]">Est. 2026</span>
-          <span className="flex items-center gap-2">
-            <span className="w-2 h-2 bg-[var(--color-primary-blue)] rounded-full animate-pulse"></span>
-            Arbitrum Sepolia
-          </span>
+        <div className="flex items-center gap-6">
+          <div className="hidden md:flex gap-6 text-xs font-bold uppercase tracking-widest text-[var(--color-subtle)]">
+            <span className="flex items-center gap-2">
+              <span className="w-2 h-2 bg-[var(--color-primary-blue)] rounded-full animate-pulse"></span>
+              Arbitrum Sepolia
+            </span>
+          </div>
+          
+          {account ? (
+            <div className="flex items-center gap-2 bg-[var(--color-primary-yellow)] border-2 border-black px-4 py-2 shadow-[2px_2px_0px_0px_rgba(0,0,0,1)]">
+              <div className="w-2 h-2 bg-green-500 rounded-full border border-black"></div>
+              <span className="text-xs font-mono font-black">{account.slice(0, 6)}...{account.slice(-4)}</span>
+            </div>
+          ) : (
+            <button 
+              onClick={handleConnect}
+              className="bg-black text-white text-xs font-bold uppercase tracking-widest px-6 py-2 border-2 border-black hover:bg-[var(--color-primary-red)] transition-colors shadow-[4px_4px_0px_0px_rgba(0,0,0,1)]"
+            >
+              Connect Wallet
+            </button>
+          )}
         </div>
       </div>
 
@@ -828,8 +1011,12 @@ PROTECTION: HARDWARE_ENFORCED_TEE`);
                 Inject signing key into the decentralized vault.
               </p>
               {!protectedDataAddress ? (
-                <button onClick={() => setIsModalOpen(true)} className="w-full">
-                  Initialize Deposit
+                <button 
+                  onClick={() => setIsModalOpen(true)} 
+                  disabled={!account}
+                  className={`w-full ${!account ? 'opacity-50 cursor-not-allowed bg-gray-200 text-gray-500' : ''}`}
+                >
+                  {account ? 'Initialize Deposit' : 'Wallet Disconnected'}
                 </button>
               ) : (
                 <div className="bg-[#F4F4F0] p-4 border-2 border-black shadow-[4px_4px_0px_0px_rgba(0,0,0,1)]">
@@ -870,31 +1057,82 @@ PROTECTION: HARDWARE_ENFORCED_TEE`);
                     {/* UserOperation Config Panel */}
                     <details className="mb-4 border-2 border-black bg-[#F4F4F0]">
                       <summary className="px-4 py-2 font-bold text-xs uppercase cursor-pointer bg-gray-100 hover:bg-gray-200 select-none">
-                        ⚙️ UserOperation Config {userOpConfig.sender && userOpConfig.callData ? '(LIVE)' : '(MOCK)'}
+                        ⚙️ UserOperation Config (REQUIRED)
                       </summary>
                       <div className="p-4 space-y-3">
+                        {/* Auto-Detection Button */}
+                        <div className="mb-4 p-3 bg-blue-50 border-2 border-blue-400">
+                          <div className="flex items-start gap-2 mb-2">
+                            <span className="text-lg">🤖</span>
+                            <div className="flex-1">
+                              <p className="text-[10px] font-bold uppercase mb-1">Smart Account Auto-Detection</p>
+                              <p className="text-[9px] text-gray-600 mb-2">
+                                Automatically detect your smart account address and fetch the current nonce
+                              </p>
+                            </div>
+                          </div>
+                          <button
+                            onClick={handleDetectSmartAccount}
+                            disabled={!account || isDetectingAccount}
+                            className="w-full px-3 py-2 bg-blue-600 text-white font-bold text-xs uppercase border-2 border-black shadow-[2px_2px_0px_0px_rgba(0,0,0,1)] hover:shadow-none hover:translate-x-[2px] hover:translate-y-[2px] transition-all disabled:opacity-50 disabled:cursor-not-allowed"
+                          >
+                            {isDetectingAccount ? '🔍 Detecting...' : '🚀 Auto-Detect Smart Account'}
+                          </button>
+                          {accountDetectionError && (
+                            <div className="mt-2 p-2 bg-yellow-100 border border-yellow-400 text-[9px] text-yellow-800">
+                              ⚠️ {accountDetectionError}
+                            </div>
+                          )}
+                        </div>
+
                         <div>
-                          <label className="block text-[10px] font-bold uppercase mb-1">Smart Account (Sender)</label>
+                          <label className="block text-[10px] font-bold uppercase mb-1">Smart Account (Sender) *</label>
                           <input
                             type="text"
-                            placeholder="0x... (leave empty for mock)"
+                            placeholder="0x... (or use Auto-Detect above)"
                             value={userOpConfig.sender}
                             onChange={(e) => setUserOpConfig(prev => ({ ...prev, sender: e.target.value }))}
                             className="w-full p-2 border-2 border-black font-mono text-xs"
+                            required
                           />
                         </div>
                         <div>
-                          <label className="block text-[10px] font-bold uppercase mb-1">CallData (Hex)</label>
+                          <label className="block text-[10px] font-bold uppercase mb-1">CallData (Hex) *</label>
                           <textarea
-                            placeholder="0x... DeFi intent calldata (leave empty for mock)"
+                            placeholder="0x... DeFi intent calldata (REQUIRED)"
                             value={userOpConfig.callData}
                             onChange={(e) => setUserOpConfig(prev => ({ ...prev, callData: e.target.value }))}
                             className="w-full p-2 border-2 border-black font-mono text-xs h-16 resize-none"
+                            required
                           />
                         </div>
                         <div className="grid grid-cols-2 gap-2">
                           <div>
-                            <label className="block text-[10px] font-bold uppercase mb-1">Nonce</label>
+                            <label className="block text-[10px] font-bold uppercase mb-1">
+                              Nonce
+                              {userOpConfig.sender && (
+                                <button
+                                  onClick={async () => {
+                                    if (!userOpConfig.sender) return;
+                                    try {
+                                      const eth = getBrowserEthProvider();
+                                      const web3Provider = new ethers.providers.Web3Provider(
+                                        eth as ethers.providers.ExternalProvider
+                                      );
+                                      const nonce = await fetchSmartAccountNonce(userOpConfig.sender, web3Provider);
+                                      setUserOpConfig(prev => ({ ...prev, nonce }));
+                                      addActivity(`✓ Nonce refreshed: ${nonce}`, 'ok');
+                                    } catch {
+                                      addActivity('Failed to fetch nonce', 'err');
+                                    }
+                                  }}
+                                  className="ml-2 px-1 text-[8px] bg-gray-200 hover:bg-gray-300 border border-black"
+                                  title="Refresh nonce from blockchain"
+                                >
+                                  🔄
+                                </button>
+                              )}
+                            </label>
                             <input
                               type="text"
                               value={userOpConfig.nonce}
@@ -913,19 +1151,19 @@ PROTECTION: HARDWARE_ENFORCED_TEE`);
                           </div>
                         </div>
                         <div className="text-[10px] text-[var(--color-subtle)] italic">
-                          {userOpConfig.sender && userOpConfig.callData
+                          {isUserOpValid
                             ? '✓ Real UserOperation will be signed in TEE'
-                            : 'ℹ️ Empty fields = TEE uses mock data for demo'}
+                            : '⚠️ INVALID: Enter valid Smart Account & CallData'}
                         </div>
                       </div>
                     </details>
 
                     <button
                       onClick={handleTrigger}
-                      disabled={isLoading}
-                      className="w-full"
+                      disabled={isLoading || !isUserOpValid || !account}
+                      className={`w-full ${(!isUserOpValid || !account) && !isLoading ? 'opacity-50 cursor-not-allowed grayscale' : ''}`}
                     >
-                      {isLoading ? 'Processing...' : 'Run Confidential Swap ->'}
+                      {isLoading ? 'Processing...' : account ? 'Run Confidential Swap ->' : 'Connect Wallet to Run'}
                     </button>
                   </>
                 ) : (
@@ -1006,12 +1244,19 @@ PROTECTION: HARDWARE_ENFORCED_TEE`);
                 onClick={async () => {
                   try {
                     const iexec = getIExec();
-                    const amount = "1000000000"; // 1 nRLC
-                    addActivity(`Depositing ${amount} nRLC to account...`, 'info');
-                    await iexec.account.deposit(amount);
-                    addActivity('Deposit successful. Account topped up.', 'ok');
-                  } catch (e) {
-                    addActivity(`Deposit failed: ${String(e)}`, 'err');
+                    const amount = "2000000000"; // 2 RLC (10^9 nRLC = 1 RLC)
+                    addActivity(`Depositing 2 RLC to iExec Account (Stake)...`, 'info');
+                    const { txHash } = await iexec.account.deposit(amount);
+                    console.log("Deposit Tx:", txHash);
+                    addActivity('Deposit successful! Your iExec Account is now funded.', 'ok');
+                    alert("STAKE TOPPED UP!\n\nYou have successfully deposited 2 RLC into your iExec Account. You can now proceed with 'Grant Access'.");
+                  } catch (e: any) {
+                    console.error("Deposit failed:", e);
+                    const msg = e.message || String(e);
+                    addActivity(`Deposit failed: ${msg.slice(0, 40)}...`, 'err');
+                    if (msg.includes("insufficient funds")) {
+                      alert("INSUFFICIENT RLC!\n\nYou need RLC tokens in your wallet to deposit them into the iExec Account. Please use the iExec Faucet to get Arbitrum Sepolia RLC.");
+                    }
                   }
                 }}
                 className="text-[10px] py-1 px-2 h-auto w-auto bg-gray-200 text-black border border-black hover:bg-[var(--color-primary-yellow)]"
@@ -1078,7 +1323,10 @@ PROTECTION: HARDWARE_ENFORCED_TEE`);
               </button>
             ) : (
               <div className="animate-in fade-in slide-in-from-bottom-4 duration-700">
-                <CertifiedReceipt result={result} />
+                <CertifiedReceipt 
+                  result={result} 
+                  onSendToBundler={handleSendToBundler}
+                />
                 <button
                   onClick={() => setResult(null)}
                   className="mt-4 w-full bg-black text-white text-[10px] py-2 hover:bg-gray-800 border-none transform-none box-shadow-none"

@@ -10,9 +10,10 @@ interface UserOp {
 
 interface CertifiedReceiptProps {
     result: string | object | null;
+    onSendToBundler?: (userOp: UserOp) => void;
 }
 
-export const CertifiedReceipt: React.FC<CertifiedReceiptProps> = ({ result }) => {
+export const CertifiedReceipt: React.FC<CertifiedReceiptProps> = ({ result, onSendToBundler }) => {
     if (!result) return null;
 
     const parsedResult: {
@@ -151,9 +152,18 @@ export const CertifiedReceipt: React.FC<CertifiedReceiptProps> = ({ result }) =>
                             </div>
                             <div className="col-span-2 mt-2">
                                 <div className="text-[var(--color-subtle)] mb-1">TEE-GENERATED SIGNATURE</div>
-                                <div className="bg-[var(--color-primary-yellow)] p-2 border border-black text-black break-all text-[10px] leading-tight">
+                                <div className="bg-[var(--color-primary-yellow)] p-2 border border-black text-black break-all text-[10px] leading-tight mb-4">
                                     {parsedResult.userOp.signature}
                                 </div>
+                                
+                                {onSendToBundler && (
+                                    <button 
+                                        onClick={() => onSendToBundler(parsedResult.userOp!)}
+                                        className="w-full bg-black text-white font-black py-4 border-2 border-black hover:bg-[var(--color-primary-red)] transition-colors uppercase tracking-widest text-xs"
+                                    >
+                                        🚀 Dispatch to Bundler (Arbitrum Sepolia)
+                                    </button>
+                                )}
                             </div>
                         </div>
                     </div>

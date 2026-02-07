@@ -1,0 +1,24 @@
+{
+  "name": "@unshakable-hand/client-tools",
+  "version": "1.0.0",
+  "description": "Client-side tools for interacting with the Unshakable Hand iExec TEE agent",
+  "main": "trigger-agent.js",
+  "scripts": {
+    "trigger": "node trigger-agent.js",
+    "test": "node test-e2e.js"
+  },
+  "keywords": [
+    "iexec",
+    "tee",
+    "agent",
+    "client"
+  ],
+  "author": "The Unshakable Hand Team",
+  "license": "MIT",
+  "dependencies": {
+    "iexec": "^8.0.0",
+    "@iexec/dataprotector": "^1.0.0",
+    "ethers": "^5.7.2",
+    "dotenv": "^16.0.3"
+  }
+}

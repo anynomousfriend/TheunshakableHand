@@ -1,6 +1,6 @@
 const { ethers } = require("ethers");
 
-async function generateTrigger(privateKey, operatorAddress, taskId) {
+async function generateTrigger(privateKey, operatorAddress, protectedDataAddress, nonce) {
     const wallet = new ethers.Wallet(privateKey);
     
     const domain = {
