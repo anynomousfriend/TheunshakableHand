@@ -78,6 +78,10 @@ temp_*
 task_result/
 task_result_final/
 
+# iExec task result downloads
+*.zip
+results/
+
 # Deployment artifacts
 deployed.json
 orders.json
